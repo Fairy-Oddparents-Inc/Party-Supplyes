@@ -10,6 +10,7 @@ import BuscadorProductos from '@/components/buscador/BuscadorProductos';
 import CatalogoCard from '@/components/catalogo/CatalogoCard';
 import { PRECIO_MAX, POR_PAGINA, TIPOS_MOBILIARIO } from '@/config/catalogo';
 import { buscarCatalogo, type ItemOrden, type PaginaCatalogo } from '@/lib/items';
+import { esCoordenadaValida, type UbicacionCatalogo } from '@/lib/distance';
 
 const ORDENES: { value: ItemOrden; label: string }[] = [
   { value: 'recientes', label: 'Relevancia' },
@@ -38,8 +39,23 @@ function Catalogo() {
   const tiposKeys = (params.get('tipos') ?? '').split(',').filter(Boolean);
   const orden = (params.get('orden') as ItemOrden) || 'recientes';
   const pagina = Math.max(1, Number(params.get('p')) || 1);
+  const lat = params.get('lat');
+  const lng = params.get('lng');
+  const radio = Number(params.get('radio') ?? 8);
+  const latNumber = lat === null ? Number.NaN : Number(lat);
+  const lngNumber = lng === null ? Number.NaN : Number(lng);
+  const ubicacion: UbicacionCatalogo | null =
+    lat !== null && lng !== null && esCoordenadaValida(latNumber, lngNumber) &&
+    Number.isInteger(radio) && radio >= 1 && radio <= 50
+      ? {
+          lat: latNumber,
+          lng: lngNumber,
+          address: params.get('lugar') || `${latNumber}, ${lngNumber}`,
+          radiusKm: radio,
+        }
+      : null;
 
-  const clave = JSON.stringify([q, max, tiposKeys, orden, pagina]);
+  const clave = JSON.stringify([q, max, tiposKeys, orden, pagina, ubicacion]);
   const [resultado, setResultado] = useState<{ clave: string; data: PaginaCatalogo; error: string | null } | null>(null);
   const cargando = resultado?.clave !== clave;
   const items = resultado?.data.items ?? [];
@@ -56,6 +72,7 @@ function Catalogo() {
       orden,
       pagina,
       porPagina: POR_PAGINA,
+      ubicacion: ubicacion ?? undefined,
     })
       .then((data) => vigente && setResultado({ clave, data, error: null }))
       .catch((e: Error) => vigente && setResultado({ clave, data: { items: [], total: 0 }, error: e.message }));
@@ -72,7 +89,15 @@ function Catalogo() {
   };
 
   const aplicar = (v: ValoresFiltros) =>
-    actualizar({ max: v.max < PRECIO_MAX ? String(v.max) : '', tipos: v.tipos.join(','), p: '' });
+    actualizar({
+      max: v.max < PRECIO_MAX ? String(v.max) : '',
+      tipos: v.tipos.join(','),
+      lat: v.ubicacion ? String(v.ubicacion.lat) : '',
+      lng: v.ubicacion ? String(v.ubicacion.lng) : '',
+      lugar: v.ubicacion?.address ?? '',
+      radio: v.ubicacion ? String(v.ubicacion.radiusKm) : '',
+      p: '',
+    });
 
   const tituloSeccion = q
     ? `Resultados para “${q}”`
@@ -97,8 +122,8 @@ function Catalogo() {
       <div className="grid gap-8 lg:grid-cols-[250px_1fr]">
         {/* key: al cambiar la URL (aplicar/limpiar/atrás) el panel se reinicia con los valores vigentes */}
         <FiltrosCatalogo
-          key={`${max}|${tiposKeys.join(',')}`}
-          inicial={{ max, tipos: tiposKeys }}
+          key={`${max}|${tiposKeys.join(',')}|${ubicacion ? `${ubicacion.lat},${ubicacion.lng},${ubicacion.radiusKm},${ubicacion.address}` : ''}`}
+          inicial={{ max, tipos: tiposKeys, ubicacion }}
           onAplicar={aplicar}
           onLimpiar={() => router.replace('?', { scroll: false })}
         />

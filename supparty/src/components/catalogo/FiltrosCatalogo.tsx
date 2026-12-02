@@ -1,13 +1,16 @@
 'use client';
 
 import { useState } from 'react';
-import { MapPin, Calendar } from 'lucide-react';
+import { Calendar } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CAPACIDADES, PRECIO_MAX, PRECIO_MIN, SERVICIOS, TIPOS_MOBILIARIO } from '@/config/catalogo';
+import FiltroUbicacion from '@/components/catalogo/FiltroUbicacion';
+import type { UbicacionCatalogo } from '@/lib/distance';
 
 export interface ValoresFiltros {
   max: number;
   tipos: string[];
+  ubicacion: UbicacionCatalogo | null;
 }
 
 interface Props {
@@ -28,6 +31,7 @@ function Pronto() {
 export default function FiltrosCatalogo({ inicial, onAplicar, onLimpiar }: Props) {
   const [max, setMax] = useState(inicial.max);
   const [tipos, setTipos] = useState<string[]>(inicial.tipos);
+  const [ubicacion, setUbicacion] = useState<UbicacionCatalogo | null>(inicial.ubicacion);
 
   const alternarTipo = (key: string) =>
     setTipos((t) => (t.includes(key) ? t.filter((x) => x !== key) : [...t, key]));
@@ -42,14 +46,8 @@ export default function FiltrosCatalogo({ inicial, onAplicar, onLimpiar }: Props
       </div>
 
       <div>
-        <p className={titulo}>Ubicación<Pronto /></p>
-        <div className={campo}><span className="flex-1">Ingresa tu ubicación</span><MapPin size={14} /></div>
-      </div>
-
-      <div className="opacity-60">
-        <p className={titulo}>Radio 8 km<Pronto /></p>
-        <input type="range" min={0} max={20} defaultValue={8} disabled className="w-full accent-[#E91E63]" aria-label="Radio" />
-        <div className="flex justify-between text-[10px] text-gray-400"><span>0</span><span>20</span></div>
+        <p className={titulo}>Ubicación</p>
+        <FiltroUbicacion value={ubicacion} onChange={setUbicacion} />
       </div>
 
       <div>
@@ -116,7 +114,7 @@ export default function FiltrosCatalogo({ inicial, onAplicar, onLimpiar }: Props
       <Button
         type="button"
         variant="outline"
-        onClick={() => onAplicar({ max, tipos })}
+        onClick={() => onAplicar({ max, tipos, ubicacion })}
         className="w-full border-[#E91E63] text-[#E91E63] hover:bg-pink-50"
       >
         Aplicar filtros
