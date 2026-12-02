@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase';
+import type { UbicacionCatalogo } from '@/lib/distance';
 
 export type ItemOrden = 'recientes' | 'precio_asc' | 'precio_desc' | 'calificacion';
 
@@ -8,6 +9,7 @@ export interface FiltrosItems {
   min?: number;
   max?: number;
   orden?: ItemOrden;
+  ubicacion?: UbicacionCatalogo;
 }
 
 export interface ItemResultado {
@@ -69,6 +71,11 @@ function mapear(r: FilaItem): ItemResultado {
 }
 
 export async function buscarItems(f: FiltrosItems): Promise<ItemResultado[]> {
+  if (f.ubicacion) {
+    const resultado = await buscarCatalogoCercano({ ...f, pagina: 1, porPagina: 50 });
+    return resultado.items;
+  }
+
   const dev = process.env.NODE_ENV !== 'production';
   if (dev) console.log('[items] 1/3 buscando con filtros', f);
   let query = supabase.from('items').select(SELECT);
@@ -116,6 +123,7 @@ export interface FiltrosCatalogo extends FiltrosItems {
   tipos?: string[];
   pagina?: number;
   porPagina?: number;
+  ubicacion?: UbicacionCatalogo;
 }
 
 export interface PaginaCatalogo {
@@ -123,7 +131,51 @@ export interface PaginaCatalogo {
   total: number;
 }
 
+interface ResultadoIdsCercanos {
+  ids: string[];
+  total: number;
+}
+
+async function buscarCatalogoCercano(f: FiltrosCatalogo): Promise<PaginaCatalogo> {
+  const ubicacion = f.ubicacion;
+  if (!ubicacion) return { items: [], total: 0 };
+
+  const tipos = (f.tipos ?? []).map(limpiar).filter(Boolean);
+  const { data: resultado, error: errorUbicacion } = await supabase.rpc('search_catalog_items_nearby', {
+    p_lat: ubicacion.lat,
+    p_lng: ubicacion.lng,
+    p_radius_km: ubicacion.radiusKm,
+    p_q: f.q?.trim() || null,
+    p_category: f.categoria ?? null,
+    p_min_price: f.min ?? null,
+    p_max_price: f.max ?? null,
+    p_types: tipos,
+    p_order: f.orden ?? 'recientes',
+    p_page: Math.max(1, f.pagina ?? 1),
+    p_page_size: f.porPagina ?? 9,
+  }).returns<ResultadoIdsCercanos[]>().single();
+
+  if (errorUbicacion) throw new Error(errorUbicacion.message);
+  if (!resultado || !resultado.ids.length) return { items: [], total: resultado?.total ?? 0 };
+
+  const { data, error } = await supabase
+    .from('items')
+    .select(SELECT)
+    .in('id', resultado.ids)
+    .returns<FilaItem[]>();
+  if (error) throw new Error(error.message);
+
+  const ordenIds = new Map(resultado.ids.map((id, index) => [id, index]));
+  const items = (data ?? [])
+    .sort((a, b) => (ordenIds.get(a.id) ?? 0) - (ordenIds.get(b.id) ?? 0))
+    .map(mapear);
+
+  return { items, total: resultado.total };
+}
+
 export async function buscarCatalogo(f: FiltrosCatalogo): Promise<PaginaCatalogo> {
+  if (f.ubicacion) return buscarCatalogoCercano(f);
+
   const dev = process.env.NODE_ENV !== 'production';
   const porPagina = f.porPagina ?? 9;
   const pagina = Math.max(1, f.pagina ?? 1);

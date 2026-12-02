@@ -32,6 +32,12 @@ La sección de ubicación de `/resumen-reservacion` permite buscar direcciones e
 
 La clave `NEXT_PUBLIC_` se envía al navegador; no uses una clave privada de servidor. Sin la clave, se puede escribir la dirección manualmente y el mapa seguirá mostrando esa dirección, pero no estarán disponibles las sugerencias de Places.
 
+El catálogo también usa Places para buscar ofertas dentro de un radio de 1 a 50 km. Para activarlo:
+
+1. Aplica `supabase/migrations/20261125210000_add_provider_location_coordinates.sql` en el proyecto de Supabase.
+2. Carga `latitude` y `longitude` en `providers` para los proveedores que deben aparecer en los resultados. Usa las coordenadas de la ubicación desde la que el proveedor ofrece sus servicios; los registros sin coordenadas no aparecerán al filtrar por radio.
+3. La búsqueda calcula distancia en línea recta y filtra antes de paginar. La ubicación elegida y el radio quedan en los parámetros de la URL para conservar el filtro al compartir o volver atrás. El buscador del inicio usa un radio fijo de 8 km y no muestra un control de radio.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

@@ -2,13 +2,15 @@
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Calendar, MapPin, Star, BadgeCheck } from "lucide-react";
+import { Search, Calendar, Star, BadgeCheck } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Footer from "@/components/layout/Footer";
 import { buscarItems, listarCategorias, type ItemOrden, type ItemResultado } from "@/lib/items";
+import SelectorUbicacion from "@/components/ubicacion/SelectorUbicacion";
+import { esCoordenadaValida, RADIO_BUSQUEDA_DEFAULT_KM, type PuntoUbicacion, type UbicacionCatalogo } from "@/lib/distance";
 
 export default function LandingPage() {
   return (
@@ -85,9 +87,36 @@ function BuscadorYResultados() {
   const min = params.get('min') ?? '';
   const max = params.get('max') ?? '';
   const orden = (params.get('orden') as ItemOrden) || 'recientes';
+  const latParam = params.get('lat') ?? '';
+  const lngParam = params.get('lng') ?? '';
+  const lugarParam = params.get('lugar') ?? '';
+  const radioParam = params.get('radio') ?? '';
+  const ubicacionAplicada = useMemo<UbicacionCatalogo | null>(() => {
+    const lat = latParam === '' ? Number.NaN : Number(latParam);
+    const lng = lngParam === '' ? Number.NaN : Number(lngParam);
+    const radiusKm = radioParam === '' ? RADIO_BUSQUEDA_DEFAULT_KM : Number(radioParam);
+    if (!esCoordenadaValida(lat, lng) || !Number.isInteger(radiusKm) || radiusKm < 1 || radiusKm > 50) return null;
+    return {
+      lat,
+      lng,
+      address: lugarParam || `${lat}, ${lng}`,
+      radiusKm,
+    };
+  }, [latParam, lngParam, lugarParam, radioParam]);
 
   const [categorias, setCategorias] = useState<string[]>([]);
-  const claveBusqueda = JSON.stringify([q, cat, min, max, orden]);
+  const claveUbicacion = JSON.stringify([latParam, lngParam, lugarParam, radioParam]);
+  const [borradorUbicacion, setBorradorUbicacion] = useState<{
+    clave: string;
+    ubicacion: PuntoUbicacion | null;
+  }>(() => ({ clave: claveUbicacion, ubicacion: ubicacionAplicada }));
+  const ubicacionSeleccionada =
+    borradorUbicacion.clave === claveUbicacion ? borradorUbicacion.ubicacion : ubicacionAplicada;
+  const cambiarUbicacion = useCallback(
+    (ubicacion: PuntoUbicacion | null) => setBorradorUbicacion({ clave: claveUbicacion, ubicacion }),
+    [claveUbicacion],
+  );
+  const claveBusqueda = JSON.stringify([q, cat, min, max, orden, ubicacionAplicada]);
   const [resultado, setResultado] = useState<{ clave: string; items: ItemResultado[]; error: string | null } | null>(null);
   const cargando = resultado?.clave !== claveBusqueda;
   const items = resultado?.items ?? [];
@@ -107,11 +136,12 @@ function BuscadorYResultados() {
       min: min !== '' ? Number(min) : undefined,
       max: max !== '' ? Number(max) : undefined,
       orden,
+      ubicacion: ubicacionAplicada ?? undefined,
     })
       .then((r) => vigente && setResultado({ clave: claveBusqueda, items: r, error: null }))
       .catch((e: Error) => vigente && setResultado({ clave: claveBusqueda, items: [], error: e.message }));
     return () => { vigente = false; };
-  }, [claveBusqueda, q, cat, min, max, orden]);
+  }, [claveBusqueda, q, cat, min, max, orden, ubicacionAplicada]);
 
   // Los filtros viven en la URL: se pueden compartir y el botón "atrás" funciona
   const actualizar = (cambios: Record<string, string>) => {
@@ -121,7 +151,7 @@ function BuscadorYResultados() {
     router.replace(qs ? `?${qs}` : '?', { scroll: false });
   };
 
-  const hayFiltros = !!(q || cat || min || max || orden !== 'recientes');
+  const hayFiltros = !!(q || cat || min || max || orden !== 'recientes' || ubicacionAplicada);
 
   return (
     <>
@@ -140,7 +170,13 @@ function BuscadorYResultados() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            actualizar({ q: String(new FormData(e.currentTarget).get('q') ?? '').trim() });
+            actualizar({
+              q: String(new FormData(e.currentTarget).get('q') ?? '').trim(),
+              lat: ubicacionSeleccionada ? String(ubicacionSeleccionada.lat) : '',
+              lng: ubicacionSeleccionada ? String(ubicacionSeleccionada.lng) : '',
+              lugar: ubicacionSeleccionada?.address ?? '',
+              radio: ubicacionSeleccionada ? String(RADIO_BUSQUEDA_DEFAULT_KM) : '',
+            });
           }}
           className="max-w-4xl mx-auto bg-[#E91E63] p-5 rounded-2xl shadow-lg text-white text-center"
         >
@@ -158,9 +194,13 @@ function BuscadorYResultados() {
               <Search className="text-gray-400 shrink-0" size={18} />
             </div>
             <div className="flex-1 flex items-center bg-white rounded-full px-4 text-gray-700">
-              {/* Pendiente: filtro por ubicación */}
-              <Input disabled title="Próximamente" placeholder="Ubicación" className="border-0 shadow-none focus-visible:ring-0 bg-transparent" />
-              <MapPin className="text-gray-400 shrink-0" size={18} />
+              <SelectorUbicacion
+                key={claveUbicacion}
+                value={ubicacionSeleccionada}
+                onChange={cambiarUbicacion}
+                placeholder="Ubicación"
+                className="w-full min-w-0 py-2"
+              />
             </div>
             <div className="flex-1 flex items-center bg-white rounded-full px-4 text-gray-700">
               {/* Pendiente: filtro por disponibilidad cuando se conozcan los valores de bookings.status */}

@@ -2,56 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MapPin } from 'lucide-react';
-
-interface GooglePlace {
-    fetchFields(options: { fields: string[] }): Promise<void>;
-    formattedAddress?: string;
-}
-
-interface GooglePlacePrediction {
-    toPlace(): GooglePlace;
-}
-
-interface GooglePlaceAutocompleteElement extends HTMLElement {
-    includedRegionCodes: string[];
-    placeholder: string;
-}
-
-interface GooglePlacesLibrary {
-    PlaceAutocompleteElement: new () => GooglePlaceAutocompleteElement;
-}
-
-declare global {
-    interface Window {
-        google?: {
-            maps: {
-                importLibrary(library: 'places'): Promise<GooglePlacesLibrary>;
-            };
-        };
-    }
-}
-
-let googleMapsApiPromise: Promise<void> | undefined;
-
-function loadGoogleMapsApi(apiKey: string): Promise<void> {
-    if (window.google?.maps) return Promise.resolve();
-    if (googleMapsApiPromise) return googleMapsApiPromise;
-
-    googleMapsApiPromise = new Promise((resolve, reject) => {
-        const script = document.createElement('script');
-        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&v=weekly&loading=async`;
-        script.async = true;
-        script.dataset.googleMapsApi = 'true';
-        script.onload = () => resolve();
-        script.onerror = () => {
-            googleMapsApiPromise = undefined;
-            reject(new Error('No se pudo cargar Google Maps.'));
-        };
-        document.head.appendChild(script);
-    });
-
-    return googleMapsApiPromise;
-}
+import { loadGooglePlaces, type GooglePlaceAutocompleteElement, type GooglePlacePrediction } from '@/lib/google-maps';
 
 interface GoogleAddressPickerProps {
     address: string;
@@ -90,10 +41,9 @@ export default function GoogleAddressPicker({ address, onAddressChange }: Google
             }
         };
 
-        void loadGoogleMapsApi(apiKey)
-            .then(() => window.google?.maps.importLibrary('places'))
+        void loadGooglePlaces(apiKey)
             .then((places) => {
-                if (!isActive || !places || !autocompleteContainer.current) return;
+                if (!isActive || !autocompleteContainer.current) return;
 
                 autocompleteElement = new places.PlaceAutocompleteElement();
                 autocompleteElement.includedRegionCodes = ['mx'];
