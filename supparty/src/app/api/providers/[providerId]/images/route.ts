@@ -2,7 +2,10 @@ import { randomInt } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
-const BUCKET_NAME = 'QA-proveedor-images';
+const BUCKET_NAME =
+  process.env.NODE_ENV === 'production'
+    ? 'Prod-proveedor-images'
+    : 'QA-proveedor-images';
 const MAX_FILES = 10;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const EXTENSIONS: Record<string, string> = {
